@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <defs>
+    <linearGradient id="bili2musicNote" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d7bf0"/>
+      <stop offset="1" stop-color="#1f4fc4"/>
+    </linearGradient>
+  </defs>
+  <path d="M22.8 7.6c3.2.7 5.2 2.6 6.1 5.7-2.5-1.2-4.4-1.4-6.1-.7z" fill="#ef6a8c"/>
+  <rect x="19.6" y="7.1" width="3.3" height="18.9" rx="1.65" fill="url(#bili2musicNote)"/>
+  <ellipse cx="15.7" cy="26.6" rx="6.2" ry="4.5" fill="url(#bili2musicNote)" transform="rotate(-17 15.7 26.6)"/>
+</svg>

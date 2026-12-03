@@ -1,0 +1,4 @@
+- insert:
+    - id: bili2music
+      name: 'dsh-bili2music'
+      config: {}

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <defs>
+    <linearGradient id="bili2musicCover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3d7bf0"/>
+      <stop offset="1" stop-color="#ef6a8c"/>
+    </linearGradient>
+    <linearGradient id="bili2musicBar" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#8fb2f5"/>
+      <stop offset="1" stop-color="#3d7bf0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="300" rx="20" fill="#f3f5f9"/>
+
+  <!-- Bilibili video card -->
+  <rect x="56" y="84" width="184" height="132" rx="16" fill="#ffffff" stroke="#c3cedd" stroke-width="2"/>
+  <rect x="72" y="100" width="152" height="76" rx="10" fill="#dbe4f0"/>
+  <circle cx="148" cy="138" r="21" fill="#ffffff" fill-opacity="0.85"/>
+  <path d="M143 128.5l15 9.5-15 9.5z" fill="#3d7bf0"/>
+  <rect x="72" y="188" width="104" height="9" rx="4.5" fill="#c9d5e5"/>
+  <rect x="72" y="202" width="68" height="7" rx="3.5" fill="#dde5ef"/>
+
+  <!-- transfer arrow -->
+  <path d="M264 150h56" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-linecap="round"/>
+  <path d="M312 141l10 9-10 9" fill="none" stroke="#9fb0c6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- audio file card -->
+  <rect x="344" y="72" width="200" height="156" rx="18" fill="#ffffff" stroke="#c3cedd" stroke-width="2"/>
+  <rect x="362" y="90" width="76" height="76" rx="12" fill="url(#bili2musicCover)"/>
+  <circle cx="400" cy="128" r="22" fill="#ffffff" fill-opacity="0.22"/>
+  <rect x="398" y="110" width="3.4" height="22" rx="1.7" fill="#ffffff"/>
+  <ellipse cx="394.6" cy="132" rx="6.4" ry="4.6" fill="#ffffff" transform="rotate(-17 394.6 132)"/>
+  <rect x="452" y="96" width="74" height="10" rx="5" fill="#c9d5e5"/>
+  <rect x="452" y="114" width="52" height="8" rx="4" fill="#dde5ef"/>
+  <rect x="452" y="134" width="30" height="16" rx="8" fill="#eef2f8"/>
+  <rect x="362" y="186" width="164" height="24" rx="12" fill="#eef2f8"/>
+  <rect x="372" y="195" width="8" height="6" rx="3" fill="url(#bili2musicBar)"/>
+  <rect x="386" y="192" width="8" height="12" rx="4" fill="url(#bili2musicBar)"/>
+  <rect x="400" y="189" width="8" height="18" rx="4" fill="url(#bili2musicBar)"/>
+  <rect x="414" y="193" width="8" height="10" rx="4" fill="url(#bili2musicBar)"/>
+  <rect x="428" y="190" width="8" height="16" rx="4" fill="url(#bili2musicBar)"/>
+  <rect x="442" y="194" width="8" height="8" rx="4" fill="url(#bili2musicBar)"/>
+  <rect x="456" y="191" width="8" height="14" rx="4" fill="url(#bili2musicBar)"/>
+  <rect x="470" y="195" width="8" height="6" rx="3" fill="url(#bili2musicBar)"/>
+
+  <!-- local music library folder -->
+  <path d="M568 122h44l10 12h-64z" fill="#3d7bf0"/>
+  <rect x="558" y="132" width="74" height="66" rx="10" fill="#3d7bf0" fill-opacity="0.9"/>
+  <circle cx="595" cy="168" r="16" fill="#ffffff" fill-opacity="0.9"/>
+  <rect x="593" y="154" width="2.6" height="16" rx="1.3" fill="#3d7bf0"/>
+  <ellipse cx="590.4" cy="170" rx="4.8" ry="3.5" fill="#3d7bf0" transform="rotate(-17 590.4 170)"/>
+</svg>
