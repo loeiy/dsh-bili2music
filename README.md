@@ -4,8 +4,8 @@
 
 ## 使用
 
-- **面板**：对话输入框下方新增一栏，粘贴 B 站链接后点「转换」；完成后显示保存路径与「打开文件夹」；「🔑 登录态」可保存 B 站登录。
-- **命令**：`/bili <链接>`；`/bili login [Cookie]`、`/bili logout`、`/bili setup`、`/bili status`、`/bili open`。
+- **面板**：对话输入框下方新增一栏，粘贴 B 站链接后点「转换」；完成后显示保存路径与「打开文件夹」；「🔑 登录态」里可以「扫码登录」（B 站手机 App 扫码确认即可）或粘贴 SESSDATA。
+- **命令**：`/bili <链接>`；`/bili qr`、`/bili login [Cookie]`、`/bili logout`、`/bili setup`、`/bili status`、`/bili open`。
 - **给模型用**：插件注册了 `bilibili_to_local_audio` 工具，可以让 agent 帮忙转换。
 
 ## 工作原理
@@ -31,12 +31,20 @@
 
 登录态存在本机 `%USERPROFILE%\.dsh\bili2music\cookies.txt`，不上传。
 
+**方式一：扫码登录（推荐）**
+
+面板点「🔑 登录态」→「扫码登录」，二维码直接显示在面板里；用 B 站手机 App 扫码并在手机上确认，登录态自动写入本机。二维码约 180 秒内有效，过期点「刷新二维码」重新生成。
+
+命令行等价写法：发送 `/bili qr` 生成二维码（面板会自动渲染并轮询扫码状态），发送 `/bili qr <qrcode_key>` 查询单次扫码状态。
+
+**方式二：粘贴 SESSDATA**
+
 1. 浏览器（Edge/Chrome）打开 bilibili.com 并登录；
 2. F12 → Application（应用）→ Cookies → `https://www.bilibili.com`；
 3. 复制 `SESSDATA` 的值；
 4. 面板点「🔑 登录态」粘贴保存，或发送 `/bili login <SESSDATA>`（也可以直接粘贴整段 Cookie）。
 
-`/bili status` 可查看当前登录状态与大会员状态，`/bili logout` 清除。
+扫码登录走 B 站公开的 `passport.bilibili.com` 二维码接口（`qrcode/generate` + `qrcode/poll`），插件不接触账号密码，登录态同样只写本机。`/bili status` 可查看当前登录状态与大会员状态，`/bili logout` 清除。
 
 ## 网易云音乐导入
 
@@ -55,7 +63,7 @@
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `outputDir` | `~/Music/Bilibili Audio` | 输出目录 |
+| `outputDir` | `E:\cm` | 输出目录 |
 | `format` | `flac` | `flac` / `mp3` / `m4a` |
 | `bitrate` | `320k` | 仅 mp3 使用 |
 | `filenameTemplate` | `{title}` | 支持 `{title}` `{artist}` `{index}` |

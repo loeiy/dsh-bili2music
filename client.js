@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useState, useEffect, useRef } = React
+    const { useState, useEffect, useMemo, useRef } = React
     const NS = 'bili2music'
 
     const zh = {
@@ -26,6 +26,16 @@ window.__ModuleLoader__.load({
       loginSubmit: '保存登录态',
       loginCancel: '取消',
       loginEmptyHint: '空着点「保存登录态」可查看获取 SESSDATA 的步骤',
+      qrLogin: '扫码登录',
+      qrHint: '用 B 站手机 App 扫码，登录态只保存在本机',
+      qrWaiting: '等待扫码…',
+      qrPolling: '二维码已生成，扫码后请确认',
+      qrScanned: '已扫码，请在手机上确认',
+      qrExpired: '二维码已过期',
+      qrRefresh: '刷新二维码',
+      qrSuccess: '已登录',
+      qrFail: '扫码登录失败',
+      qrNew: '重新生成二维码',
     }
     const en = {
       placeholder: 'Paste a Bilibili URL to save its audio (FLAC by default)',
@@ -43,6 +53,16 @@ window.__ModuleLoader__.load({
       loginSubmit: 'Save login',
       loginCancel: 'Cancel',
       loginEmptyHint: 'Leave it empty and press Save login to see instructions',
+      qrLogin: 'Scan QR code',
+      qrHint: 'Scan with the Bilibili mobile app; the login stays on this machine',
+      qrWaiting: 'Waiting for the scan…',
+      qrPolling: 'QR code ready, confirm on your phone after scanning',
+      qrScanned: 'Scanned, confirm on your phone',
+      qrExpired: 'QR code expired',
+      qrRefresh: 'Refresh QR code',
+      qrSuccess: 'Signed in',
+      qrFail: 'QR login failed',
+      qrNew: 'Generate a new QR code',
     }
 
     const labelStyle = { fontSize: 12, lineHeight: '18px' }
@@ -56,6 +76,48 @@ window.__ModuleLoader__.load({
       color: 'inherit',
       fontSize: 13,
     }
+    const smallButtonStyle = {
+      flex: 'none',
+      padding: '3px 8px',
+      borderRadius: 8,
+      border: '1px solid var(--dsw-alias-border-l2)',
+      background: 'transparent',
+      color: 'inherit',
+      cursor: 'pointer',
+      fontSize: 12,
+    }
+
+    /** Poll interval for a pending QR login session. */
+    const QR_POLL_MS = 2000
+
+    /**
+     * Turn the base64 module bits the Host sends into one SVG path command
+     * string, so the panel draws the QR code without its own encoder.
+     */
+    const decodeQrPath = (size, bits) => {
+      let raw = ''
+      try {
+        raw = window.atob(bits)
+      } catch {
+        return ''
+      }
+      const commands = []
+      for (let row = 0; row < size; row += 1) {
+        for (let col = 0; col < size; col += 1) {
+          const index = row * size + col
+          const byte = raw.charCodeAt(index >> 3)
+          if (byte & (0x80 >> (index & 7))) commands.push(`M${col} ${row}h1v1h-1z`)
+        }
+      }
+      return commands.join('')
+    }
+
+    /** First line of a command result, or '' when the command failed. */
+    const resultLine = (result) => {
+      const outcome = result && result.value ? result.value.result : null
+      if (!outcome || typeof outcome.text !== 'string') return ''
+      return String(outcome.text).split('\n')[0]
+    }
 
     function Panel(props) {
       const { t, submit } = props
@@ -66,10 +128,16 @@ window.__ModuleLoader__.load({
       const [loginOpen, setLoginOpen] = useState(false)
       const [loginValue, setLoginValue] = useState('')
       const [loginBusy, setLoginBusy] = useState(false)
+      const [qr, setQr] = useState(null)
+      const [qrPhase, setQrPhase] = useState('idle')
+      const [qrBusy, setQrBusy] = useState(false)
       const timerRef = useRef(null)
+      const qrTimerRef = useRef(null)
+      const qrPath = useMemo(() => (qr ? decodeQrPath(qr.size, qr.bits) : ''), [qr])
 
       useEffect(() => () => {
         if (timerRef.current) clearInterval(timerRef.current)
+        if (qrTimerRef.current) clearInterval(qrTimerRef.current)
       }, [])
 
       const stopTimer = () => {
@@ -77,6 +145,92 @@ window.__ModuleLoader__.load({
           clearInterval(timerRef.current)
           timerRef.current = null
         }
+      }
+
+      const stopQrTimer = () => {
+        if (qrTimerRef.current) {
+          clearInterval(qrTimerRef.current)
+          qrTimerRef.current = null
+        }
+      }
+
+      const showQrFailure = (text) => {
+        stopQrTimer()
+        setQrPhase('idle')
+        setQr(null)
+        setStatus({ kind: 'error', text: text || t('qrFail') })
+      }
+
+      const pollQr = (key) => {
+        stopQrTimer()
+        qrTimerRef.current = setInterval(() => {
+          if (!submit) return
+          submit(`/bili qr ${key}`)
+            .then((result) => {
+              const line = resultLine(result) || ''
+              const parts = line.split('|')
+              const state = parts[0]
+              if (state === 'PENDING') return
+              if (state === 'SCANNED') {
+                setQrPhase('scanned')
+                return
+              }
+              if (state === 'CONFIRMED') {
+                stopQrTimer()
+                setQrPhase('confirmed')
+                setQr(null)
+                const uname = parts[1] || ''
+                const isVip = parts[2] === '1'
+                const vipLabel = parts[3] || ''
+                const vipText = isVip ? `，大会员${vipLabel ? `（${vipLabel}）` : ''}` : ''
+                setStatus({ kind: 'success', text: `${t('qrSuccess')}: ${uname}${vipText}` })
+                setLoginOpen(false)
+                setLoginValue('')
+                return
+              }
+              if (state === 'EXPIRED') {
+                stopQrTimer()
+                setQrPhase('expired')
+                return
+              }
+              showQrFailure(line)
+            })
+            .catch(() => {})
+        }, QR_POLL_MS)
+      }
+
+      const startQrScan = () => {
+        if (!submit || qrBusy) return
+        setQrBusy(true)
+        setQrPhase('waiting')
+        setQr(null)
+        submit('/bili qr')
+          .then((result) => {
+            const parts = (resultLine(result) || '').split('|')
+            if (parts[0] !== 'QR' || parts.length < 4) {
+              const outcome = result && result.value ? result.value.result : null
+              showQrFailure(outcome && outcome.text ? outcome.text : t('qrFail'))
+              return
+            }
+            setQr({ key: parts[1], size: Number(parts[2]), bits: parts[3] })
+            setQrPhase('polling')
+            pollQr(parts[1])
+          })
+          .catch((error) => showQrFailure(String((error && error.message) || error)))
+          .finally(() => setQrBusy(false))
+      }
+
+      const closeLogin = () => {
+        setLoginOpen(false)
+        stopQrTimer()
+      }
+
+      const qrHintText = () => {
+        if (qrPhase === 'scanned') return t('qrScanned')
+        if (qrPhase === 'expired') return t('qrExpired')
+        if (qrPhase === 'polling') return t('qrPolling')
+        if (qrPhase === 'waiting') return t('qrWaiting')
+        return t('qrHint')
       }
 
       const openFolder = () => {
@@ -216,7 +370,11 @@ window.__ModuleLoader__.load({
         type: 'button',
         title: t('loginTitle'),
         'aria-pressed': loginOpen,
-        onClick: () => setLoginOpen((open) => !open),
+        onClick: () => {
+          const next = !loginOpen
+          setLoginOpen(next)
+          if (!next) stopQrTimer()
+        },
         style: {
           flex: 'none',
           padding: '3px 8px',
@@ -296,7 +454,7 @@ window.__ModuleLoader__.load({
           }, loginBusy ? t('converting') : t('loginSubmit')),
           h('button', {
             type: 'button',
-            onClick: () => setLoginOpen(false),
+            onClick: closeLogin,
             style: {
               flex: 'none',
               padding: '3px 8px',
@@ -310,6 +468,56 @@ window.__ModuleLoader__.load({
           }, t('loginCancel')),
         ),
         h('div', { style: { ...labelStyle, color: 'var(--dsw-alias-label-secondary)' } }, t('loginEmptyHint')),
+        h('div', {
+          key: 'qr',
+          style: {
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            paddingTop: 5,
+            marginTop: 1,
+            borderTop: '1px solid var(--dsw-alias-border-l1)',
+          },
+        },
+        h('button', {
+          type: 'button',
+          disabled: qrBusy,
+          onClick: startQrScan,
+          style: {
+            ...smallButtonStyle,
+            border: 0,
+            background: 'var(--dsw-alias-button-primary-fill)',
+            color: 'var(--dsw-alias-label-primary-foreground)',
+            padding: '4px 12px',
+            lineHeight: '16px',
+            cursor: qrBusy ? 'default' : 'pointer',
+            opacity: qrBusy ? 0.55 : 1,
+          },
+        }, qrBusy ? t('qrWaiting') : qr ? t('qrNew') : t('qrLogin')),
+        qrPhase === 'expired'
+          ? h('button', { type: 'button', onClick: startQrScan, style: smallButtonStyle }, t('qrRefresh'))
+          : null,
+        h('span', {
+          style: {
+            ...labelStyle,
+            color: qrPhase === 'scanned' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)',
+          },
+        }, qrHintText()),
+        ),
+        qr
+          ? h('div', {
+            key: 'qr-image',
+            style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '4px 0' },
+          },
+          h('svg', {
+            viewBox: `-4 -4 ${qr.size + 8} ${qr.size + 8}`,
+            width: 190,
+            height: 190,
+            shapeRendering: 'crispEdges',
+            style: { background: '#fff', borderRadius: 6 },
+          }, h('path', { d: qrPath, fill: '#000' })),
+          )
+          : null,
         )
         : null,
       status !== null

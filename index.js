@@ -13,6 +13,7 @@ import { clearLoginCookie, currentLoginState, saveLoginCookie, STORED_COOKIE_FIL
 import { inspectFfmpeg } from './lib/binaries.js'
 import { expandPath, resolveConfig } from './lib/paths.js'
 import { cleanupTemp, ConversionError, convertBilibiliUrl, UrlError } from './lib/pipeline.js'
+import { pollQrLogin, startQrLogin } from './lib/qr-login.js'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'bili2music'
@@ -24,6 +25,7 @@ const USAGE = [
   '用法:',
   '/bili <B站链接>      把视频/分P转成带封面的本地音频（默认 FLAC）',
   '/bili login [Cookie] 登录态：会员/Hi-Res 无损/登录可见内容需要',
+  '/bili qr             扫码登录（等同面板里的「扫码登录」按钮）',
   '/bili logout         清除已保存的登录态',
   '/bili setup          首次使用前下载 ffmpeg（约 80 MB）',
   '/bili status         查看依赖、登录态与输出目录',
@@ -35,12 +37,13 @@ const USAGE = [
 const LOGIN_HELP = [
   '设置登录态（仅保存在本机，用于会员/登录可见视频和 Hi-Res 无损音轨）:',
   '',
-  '1. 用浏览器（Edge/Chrome）打开 bilibili.com 并登录；',
-  '2. 按 F12 → Application/应用 → Cookies → https://www.bilibili.com；',
-  '3. 找到 SESSDATA，复制它的值；',
-  '4. 发送：/bili login <SESSDATA 的值>（也可以直接粘贴整段 Cookie）。',
+  '方式一（推荐）: 插件面板点「🔑 登录态」→「扫码登录」，用 B 站手机 App 扫码。',
   '',
-  '登录态会过期，届时重新复制即可；/bili logout 可清除。',
+  '方式二: 用浏览器（Edge/Chrome）打开 bilibili.com 并登录，然后按 F12 →',
+  'Application/应用 → Cookies → https://www.bilibili.com，找到 SESSDATA 复制其值，',
+  '再发送：/bili login <SESSDATA 的值>（也可以直接粘贴整段 Cookie）。',
+  '',
+  '登录态会过期，届时重新扫码或复制即可；/bili logout 可清除。',
 ].join('\n')
 
 function formatDuration(seconds) {
@@ -244,6 +247,28 @@ export function apply(ctx, config) {
             kind: 'success',
             text: [`ffmpeg 已就绪:\n${describeFfmpeg(status)}`, '', `输出目录: ${baseConfig.outputDir}`].join('\n'),
           }
+        }
+        if (input === 'qr') {
+          const session = await startQrLogin({ signal: invocation.signal })
+          return {
+            kind: 'success',
+            text: [
+              `QR|${session.key}|${session.size}|${session.bits}`,
+              '请用 B 站手机 App 扫码登录（约 180 秒内有效）。',
+              `登录态只保存在本机: ${STORED_COOKIE_FILE}`,
+            ].join('\n'),
+          }
+        }
+        if (input.startsWith('qr ')) {
+          const qrKey = input.slice('qr '.length).trim()
+          const polled = await pollQrLogin(qrKey, { signal: invocation.signal })
+          if (polled.state === 'confirmed' && polled.account) {
+            return {
+              kind: 'success',
+              text: `CONFIRMED|${polled.account.uname}|${polled.account.vip ? '1' : '0'}|${polled.account.vipLabel || ''}`,
+            }
+          }
+          return { kind: 'success', text: `${polled.state.toUpperCase()}|${qrKey}` }
         }
         if (input === 'login') {
           return { kind: 'success', text: LOGIN_HELP }
