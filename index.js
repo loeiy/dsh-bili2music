@@ -37,7 +37,7 @@ const USAGE = [
 const LOGIN_HELP = [
   '设置登录态（仅保存在本机，用于会员/登录可见视频和 Hi-Res 无损音轨）:',
   '',
-  '方式一（推荐）: 插件面板点「🔑 登录态」→「扫码登录」，用 B 站手机 App 扫码。',
+  '方式一: 插件面板点「🔑 登录态」会直接显示二维码，用 B 站手机 App 扫码并在手机上确认。',
   '',
   '方式二: 用浏览器（Edge/Chrome）打开 bilibili.com 并登录，然后按 F12 →',
   'Application/应用 → Cookies → https://www.bilibili.com，找到 SESSDATA 复制其值，',

@@ -1,6 +1,9 @@
 /**
  * Browser half of dsh-bili2music: a compact dock panel below the composer that
  * submits `/bili <url>` through the same Host command the chat composer uses.
+ *
+ * The login surface is QR-only: opening it asks the Host for a Bilibili scan
+ * session and the panel draws the QR matrix the Host returns.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-bili2music',
@@ -21,15 +24,11 @@ window.__ModuleLoader__.load({
       hint: '首次使用会先下载 ffmpeg（约 80 MB）',
       empty: '请先粘贴 B 站链接',
       login: '登录态',
-      loginTitle: '设置 B 站登录态（会员 / Hi-Res 无损）',
-      loginPlaceholder: '粘贴 SESSDATA 的值，或整段 Cookie',
-      loginSubmit: '保存登录态',
-      loginCancel: '取消',
-      loginEmptyHint: '空着点「保存登录态」可查看获取 SESSDATA 的步骤',
+      loginTitle: '扫码登录 B 站（会员 / Hi-Res 无损）',
       qrLogin: '扫码登录',
       qrHint: '用 B 站手机 App 扫码，登录态只保存在本机',
-      qrWaiting: '等待扫码…',
-      qrPolling: '二维码已生成，扫码后请确认',
+      qrWaiting: '正在生成二维码…',
+      qrPolling: '二维码已生成，扫码后在手机上确认',
       qrScanned: '已扫码，请在手机上确认',
       qrExpired: '二维码已过期',
       qrRefresh: '刷新二维码',
@@ -48,14 +47,10 @@ window.__ModuleLoader__.load({
       hint: 'The first run downloads ffmpeg (~80 MB)',
       empty: 'Paste a Bilibili URL first',
       login: 'Login',
-      loginTitle: 'Save a Bilibili login for member-only and Hi-Res audio',
-      loginPlaceholder: 'Paste the SESSDATA value or a full cookie string',
-      loginSubmit: 'Save login',
-      loginCancel: 'Cancel',
-      loginEmptyHint: 'Leave it empty and press Save login to see instructions',
+      loginTitle: 'Scan a Bilibili QR code (member / Hi-Res audio)',
       qrLogin: 'Scan QR code',
       qrHint: 'Scan with the Bilibili mobile app; the login stays on this machine',
-      qrWaiting: 'Waiting for the scan…',
+      qrWaiting: 'Creating the QR code…',
       qrPolling: 'QR code ready, confirm on your phone after scanning',
       qrScanned: 'Scanned, confirm on your phone',
       qrExpired: 'QR code expired',
@@ -126,8 +121,6 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState(null)
       const [elapsed, setElapsed] = useState(0)
       const [loginOpen, setLoginOpen] = useState(false)
-      const [loginValue, setLoginValue] = useState('')
-      const [loginBusy, setLoginBusy] = useState(false)
       const [qr, setQr] = useState(null)
       const [qrPhase, setQrPhase] = useState('idle')
       const [qrBusy, setQrBusy] = useState(false)
@@ -185,7 +178,6 @@ window.__ModuleLoader__.load({
                 const vipText = isVip ? `，大会员${vipLabel ? `（${vipLabel}）` : ''}` : ''
                 setStatus({ kind: 'success', text: `${t('qrSuccess')}: ${uname}${vipText}` })
                 setLoginOpen(false)
-                setLoginValue('')
                 return
               }
               if (state === 'EXPIRED') {
@@ -220,9 +212,14 @@ window.__ModuleLoader__.load({
           .finally(() => setQrBusy(false))
       }
 
-      const closeLogin = () => {
-        setLoginOpen(false)
-        stopQrTimer()
+      const toggleLogin = () => {
+        if (loginOpen) {
+          setLoginOpen(false)
+          stopQrTimer()
+          return
+        }
+        setLoginOpen(true)
+        startQrScan()
       }
 
       const qrHintText = () => {
@@ -282,21 +279,6 @@ window.__ModuleLoader__.load({
             stopTimer()
             setBusy(false)
           })
-      }
-
-      const saveLogin = () => {
-        if (loginBusy || !submit) return
-        setLoginBusy(true)
-        setStatus({ kind: 'info', text: t('hint') })
-        submit(`/bili login ${loginValue.trim()}`.trim())
-          .then((result) => {
-            if (handleResult(result)) {
-              setLoginValue('')
-              setLoginOpen(false)
-            }
-          })
-          .catch((error) => setStatus({ kind: 'error', text: String((error && error.message) || error) }))
-          .finally(() => setLoginBusy(false))
       }
 
       const statusColor = status === null
@@ -370,11 +352,7 @@ window.__ModuleLoader__.load({
         type: 'button',
         title: t('loginTitle'),
         'aria-pressed': loginOpen,
-        onClick: () => {
-          const next = !loginOpen
-          setLoginOpen(next)
-          if (!next) stopQrTimer()
-        },
+        onClick: toggleLogin,
         style: {
           flex: 'none',
           padding: '3px 8px',
@@ -392,16 +370,7 @@ window.__ModuleLoader__.load({
           type: 'button',
           onClick: openFolder,
           title: t('openFolder'),
-          style: {
-            flex: 'none',
-            padding: '3px 8px',
-            borderRadius: 8,
-            border: '1px solid var(--dsw-alias-border-l2)',
-            background: 'transparent',
-            color: 'inherit',
-            cursor: 'pointer',
-            fontSize: 12,
-          },
+          style: smallButtonStyle,
         }, t('openFolder'))
         : null,
       ),
@@ -411,113 +380,45 @@ window.__ModuleLoader__.load({
           style: {
             display: 'flex',
             flexDirection: 'column',
-            gap: 4,
-            padding: '6px 8px',
+            alignItems: 'center',
+            gap: 6,
+            padding: '8px',
             borderRadius: 10,
             border: '1px solid var(--dsw-alias-border-l1)',
             background: 'var(--dsw-alias-bg-layer-1)',
           },
         },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-          h('input', {
-            type: 'password',
-            value: loginValue,
-            placeholder: t('loginPlaceholder'),
-            disabled: loginBusy,
-            spellCheck: false,
-            autoComplete: 'off',
-            onChange: (event) => setLoginValue(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                saveLogin()
-              }
-            },
-            style: inputStyle,
-          }),
-          h('button', {
-            type: 'button',
-            disabled: loginBusy,
-            onClick: saveLogin,
-            style: {
-              flex: 'none',
-              padding: '4px 12px',
-              borderRadius: 8,
-              border: 0,
-              cursor: loginBusy ? 'default' : 'pointer',
-              opacity: loginBusy ? 0.55 : 1,
-              background: 'var(--dsw-alias-button-primary-fill)',
-              color: 'var(--dsw-alias-label-primary-foreground)',
-              fontSize: 12,
-              lineHeight: '16px',
-            },
-          }, loginBusy ? t('converting') : t('loginSubmit')),
-          h('button', {
-            type: 'button',
-            onClick: closeLogin,
-            style: {
-              flex: 'none',
-              padding: '3px 8px',
-              borderRadius: 8,
-              border: '1px solid var(--dsw-alias-border-l2)',
-              background: 'transparent',
-              color: 'inherit',
-              cursor: 'pointer',
-              fontSize: 12,
-            },
-          }, t('loginCancel')),
-        ),
-        h('div', { style: { ...labelStyle, color: 'var(--dsw-alias-label-secondary)' } }, t('loginEmptyHint')),
-        h('div', {
-          key: 'qr',
-          style: {
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            paddingTop: 5,
-            marginTop: 1,
-            borderTop: '1px solid var(--dsw-alias-border-l1)',
-          },
-        },
-        h('button', {
-          type: 'button',
-          disabled: qrBusy,
-          onClick: startQrScan,
-          style: {
-            ...smallButtonStyle,
-            border: 0,
-            background: 'var(--dsw-alias-button-primary-fill)',
-            color: 'var(--dsw-alias-label-primary-foreground)',
-            padding: '4px 12px',
-            lineHeight: '16px',
-            cursor: qrBusy ? 'default' : 'pointer',
-            opacity: qrBusy ? 0.55 : 1,
-          },
-        }, qrBusy ? t('qrWaiting') : qr ? t('qrNew') : t('qrLogin')),
-        qrPhase === 'expired'
-          ? h('button', { type: 'button', onClick: startQrScan, style: smallButtonStyle }, t('qrRefresh'))
-          : null,
-        h('span', {
-          style: {
-            ...labelStyle,
-            color: qrPhase === 'scanned' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)',
-          },
-        }, qrHintText()),
-        ),
         qr
-          ? h('div', {
-            key: 'qr-image',
-            style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '4px 0' },
-          },
-          h('svg', {
+          ? h('svg', {
             viewBox: `-4 -4 ${qr.size + 8} ${qr.size + 8}`,
             width: 190,
             height: 190,
             shapeRendering: 'crispEdges',
             style: { background: '#fff', borderRadius: 6 },
-          }, h('path', { d: qrPath, fill: '#000' })),
-          )
+          }, h('path', { d: qrPath, fill: '#000' }))
           : null,
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+          qrPhase === 'expired'
+            ? h('button', {
+              type: 'button',
+              onClick: startQrScan,
+              style: {
+                ...smallButtonStyle,
+                border: 0,
+                background: 'var(--dsw-alias-button-primary-fill)',
+                color: 'var(--dsw-alias-label-primary-foreground)',
+                padding: '4px 12px',
+                lineHeight: '16px',
+              },
+            }, t('qrRefresh'))
+            : null,
+          h('span', {
+            style: {
+              ...labelStyle,
+              color: qrPhase === 'scanned' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-label-secondary)',
+            },
+          }, qrHintText()),
+        ),
         )
         : null,
       status !== null
